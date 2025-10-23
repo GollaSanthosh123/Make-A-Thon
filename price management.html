@@ -1,433 +1,399 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { LogIn, LogOut, Home, Users, Settings, Filter, Search, Plus, Trash2, Edit2, CheckCircle, XCircle, RefreshCw, AlertTriangle } from 'lucide-react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { LogIn, LogOut, Home, Users, Settings, Filter, Search, Plus, Trash2, Edit2, CheckCircle, XCircle, RefreshCw, AlertTriangle, Cpu, TrendingUp } from 'lucide-react';
 
-// --- Configuration & Credentials (Simplified as Requested) ---
+// --- Configuration & Credentials ---
 const APP_NAME = "MarketPriceSystem";
-const ADMIN_EMAIL = 'admin@gmail.com'; // Simplified admin email
-const FARMER_EMAIL = 'farmer@gmail.com'; // Simplified farmer email
+const ADMIN_EMAIL = 'admin@gmail.com'; 
+const FARMER_EMAIL = 'farmer@gmail.com'; 
 const ADMIN_PASS = 'admin';
 const FARMER_PASS = 'farmer';
 
+const ADMIN_VERIFICATION_CODE = '1234'; // Mock 4-digit verification code
+
 const CATEGORIES = ['Fruits', 'Vegetables', 'Flowers'];
 const UNITS = ['kg', 'quintal', 'ton'];
+
+// Gemini API Configuration
+const GEMINI_API_URL_FLASH = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=';
+const GEMINI_API_KEY = ""; // Placeholder, key provided by environment
 
 // Initial mock data for demonstration and localStorage priming
 const initialCrops = [
     { id: 'c1', name: 'Mango', category: 'Fruits', minPrice: 80, maxPrice: 150, unit: 'kg', imageUrl: 'https://placehold.co/100x100/16a34a/ffffff?text=Mango', lastUpdated: new Date().toLocaleDateString() },
     { id: 'c2', name: 'Tomato', category: 'Vegetables', minPrice: 20, maxPrice: 45, unit: 'kg', imageUrl: 'https://placehold.co/100x100/dc2626/ffffff?text=Tomato', lastUpdated: new Date().toLocaleDateString() },
-    { id: 'c3', name: 'Rose', category: 'Flowers', minPrice: 100, maxPrice: 300, unit: 'quintal', imageUrl: 'https://placehold.co/100x100/facc15/000000?text=Rose', lastUpdated: new Date().toLocaleDateString() },
-    { id: 'c4', name: 'Potato', category: 'Vegetables', minPrice: 15, maxPrice: 30, unit: 'ton', imageUrl: 'https://placehold.co/100x100/9ca3af/ffffff?text=Potato', lastUpdated: new Date().toLocaleDateString() },
+    { id: 'c3', name: 'Rose', category: 'Flowers', minPrice: 10, maxPrice: 30, unit: 'unit', imageUrl: 'https://placehold.co/100x100/be185d/ffffff?text=Rose', lastUpdated: new Date().toLocaleDateString() },
+    { id: 'c4', name: 'Wheat', category: 'Grains', minPrice: 2000, maxPrice: 2200, unit: 'quintal', imageUrl: 'https://placehold.co/100x100/b45309/ffffff?text=Wheat', lastUpdated: new Date().toLocaleDateString() },
 ];
 
-const TRANSLATIONS = {
+const initialPriceRequests = [
+    { id: 'pr1', cropId: 'c1', cropName: 'Mango', farmerId: 'f1', farmerName: 'Rajesh', requestedPrice: 120, status: 'Pending', timestamp: new Date(Date.now() - 86400000).toLocaleString() },
+    { id: 'pr2', cropId: 'c2', cropName: 'Tomato', farmerId: 'f2', farmerName: 'Sunita', requestedPrice: 35, status: 'Approved', timestamp: new Date(Date.now() - 3600000).toLocaleString() },
+];
+
+// --- Localization (Translation) ---
+const translations = {
     en: {
-        appName: "Market Price Management System",
-        subtitle: "Empowering Farmers with Real-Time Market Insights",
-        adminLogin: "Administrator Login",
-        farmerLogin: "Farmer Login",
-        home: "Home",
-        logout: "Logout",
-        searchCrop: "Search Crop...",
-        category: "Category",
-        all: "All",
-        cropName: "Crop Name",
-        priceRange: "Price Range",
-        unit: "Unit",
-        lastUpdated: "Last Updated",
-        minPrice: "Min Price",
-        maxPrice: "Max Price",
-        imageUrl: "Image URL",
-        editCrop: "Edit Crop",
-        addNewCrop: "Add New Crop",
-        saveChanges: "Save Changes",
-        cancel: "Cancel",
-        delete: "Delete",
-        refreshData: "Refresh Market Data",
-        enterCode: "Enter Verification Code",
-        codeSent: (email) => `6-digit code simulated and sent to ${email}. Check console.`,
-        loginSuccess: "Login Successful!",
-        loginFailed: "Login Failed. Check credentials.",
-        codeIncorrect: "Verification code incorrect.",
-        codeRequired: "Verification code is required to save.",
-        saveSuccess: "Data Saved Successfully!",
-        deleteSuccess: "Crop Deleted.",
-        fillAllFields: "Please fill all required fields.",
-        fruits: "Fruits",
-        vegetables: "Vegetables",
-        flowers: "Flowers",
-        kg: "kg",
-        quintal: "quintal",
-        ton: "ton",
+        appName: 'Market Price System',
+        home: 'Home',
+        adminLogin: 'Admin Login',
+        farmerLogin: 'Farmer Login',
+        logout: 'Logout',
+        dashboard: 'Dashboard',
+        welcome: (user) => `Welcome, ${user}!`,
+        currentPrices: 'Current Market Prices',
+        cropName: 'Crop Name',
+        category: 'Category',
+        minPrice: 'Min Price',
+        maxPrice: 'Max Price',
+        unit: 'Unit',
+        lastUpdated: 'Last Updated',
+        addCrop: 'Add New Crop',
+        editCrop: 'Edit Crop',
+        deleteCrop: 'Delete Crop',
+        priceRequests: 'Price Requests',
+        requestedPrice: 'Requested Price',
+        farmer: 'Farmer',
+        status: 'Status',
+        timestamp: 'Timestamp',
+        approve: 'Approve',
+        reject: 'Reject',
+        pending: 'Pending',
+        approved: 'Approved',
+        rejected: 'Rejected',
+        submitRequest: 'Submit Price Request',
+        myRequests: 'My Requests',
+        analysis: 'Price Analysis (AI)',
+        analyzePrice: 'Analyze Price',
+        aiAnalysisResult: 'AI Analysis Result',
+        enterPrice: 'Enter Price',
+        enterName: 'Enter Name',
+        loginFailed: 'Login Failed. Invalid credentials.',
+        requestSuccess: 'Price request submitted successfully!',
+        cropAdded: 'Crop added successfully!',
+        cropUpdated: 'Crop updated successfully!',
+        cropDeleted: 'Crop deleted successfully!',
+        requestApproved: 'Request approved successfully!',
+        requestRejected: 'Request rejected successfully!',
+        loadingAnalysis: 'Generating AI analysis...',
+        aiAnalysisError: 'Error generating AI analysis.',
+        language: 'Language',
+        crops: 'Crops',
+        name: 'Name',
+        newCropPrice: 'New Crop Price Request',
+        requestDeletionConfirmation: (name) => `Are you sure you want to delete the crop ${name}? This action cannot be undone.`,
+        priceTrend: 'Price Trend',
+        updatePrice: 'Update Market Price',
+        verificationCode: 'Verification Code',
+        enterVerificationCode: 'Please enter the 4-digit verification code.',
+        verify: 'Verify',
+        codeSent: 'Verification code sent (Mock: 1234). Please enter to proceed.',
+        codeFailed: 'Invalid verification code.',
+        password: 'Password',
     },
     hi: {
-        appName: "बाज़ार मूल्य प्रबंधन प्रणाली",
-        subtitle: "किसानों को वास्तविक समय की बाज़ार जानकारी के साथ सशक्त बनाना",
-        adminLogin: "प्रशासक लॉगिन",
-        farmerLogin: "किसान लॉगिन",
-        home: "होम",
-        logout: "लॉग आउट",
-        searchCrop: "फसल खोजें...",
-        category: "श्रेणी",
-        all: "सभी",
-        cropName: "फसल का नाम",
-        priceRange: "मूल्य सीमा",
-        unit: "इकाई",
-        lastUpdated: "अंतिम अपडेट",
-        minPrice: "न्यूनतम मूल्य",
-        maxPrice: "अधिकतम मूल्य",
-        imageUrl: "छवि URL",
-        editCrop: "फसल संपादित करें",
-        addNewCrop: "नई फसल जोड़ें",
-        saveChanges: "परिवर्तन सहेजें",
-        cancel: "रद्द करें",
-        delete: "हटाएँ",
-        refreshData: "बाजार डेटा ताज़ा करें",
-        enterCode: "सत्यापन कोड दर्ज करें",
-        codeSent: (email) => `6-अंकीय कोड ${email} पर भेजा गया है। कंसोल जांचें।`,
-        loginSuccess: "लॉगिन सफल!",
-        loginFailed: "लॉगिन विफल। क्रेडेंशियल जांचें।",
-        codeIncorrect: "सत्यापन कोड गलत है।",
-        codeRequired: "सहेजने के लिए सत्यापन कोड आवश्यक है।",
-        saveSuccess: "डेटा सफलतापूर्वक सहेजा गया!",
-        deleteSuccess: "फसल हटा दी गई।",
-        fillAllFields: "कृपया सभी आवश्यक फ़ील्ड भरें।",
-        fruits: "फल",
-        vegetables: "सब्जियां",
-        flowers: "फूल",
-        kg: "किलो",
-        quintal: "क्विंटल",
-        ton: "टन",
+        appName: 'बाज़ार मूल्य प्रणाली',
+        home: 'होम',
+        adminLogin: 'व्यवस्थापक लॉग इन',
+        farmerLogin: 'किसान लॉग इन',
+        logout: 'लॉग आउट',
+        dashboard: 'डैशबोर्ड',
+        welcome: (user) => `आपका स्वागत है, ${user}!`,
+        currentPrices: 'वर्तमान बाज़ार मूल्य',
+        cropName: 'फसल का नाम',
+        category: 'श्रेणी',
+        minPrice: 'न्यूनतम मूल्य',
+        maxPrice: 'अधिकतम मूल्य',
+        unit: 'इकाई',
+        lastUpdated: 'अंतिम अद्यतन',
+        addCrop: 'नई फसल जोड़ें',
+        editCrop: 'फसल संपादित करें',
+        deleteCrop: 'फसल हटाएँ',
+        priceRequests: 'मूल्य अनुरोध',
+        requestedPrice: 'अनुरोधित मूल्य',
+        farmer: 'किसान',
+        status: 'स्थिति',
+        timestamp: 'समय टिकट',
+        approve: 'स्वीकृत करें',
+        reject: 'अस्वीकार करें',
+        pending: 'विचाराधीन',
+        approved: 'स्वीकृत',
+        rejected: 'अस्वीकृत',
+        submitRequest: 'मूल्य अनुरोध सबमिट करें',
+        myRequests: 'मेरे अनुरोध',
+        analysis: 'मूल्य विश्लेषण (एआई)',
+        analyzePrice: 'मूल्य विश्लेषण करें',
+        aiAnalysisResult: 'एआई विश्लेषण परिणाम',
+        enterPrice: 'मूल्य दर्ज करें',
+        enterName: 'नाम दर्ज करें',
+        loginFailed: 'लॉगिन विफल। अमान्य क्रेडेंशियल्स।',
+        requestSuccess: 'मूल्य अनुरोध सफलतापूर्वक सबमिट किया गया!',
+        cropAdded: 'फसल सफलतापूर्वक जोड़ी गई!',
+        cropUpdated: 'फसल सफलतापूर्वक अद्यतन की गई!',
+        cropDeleted: 'फसल सफलतापूर्वक हटाई गई!',
+        requestApproved: 'अनुरोध सफलतापूर्वक स्वीकृत हुआ!',
+        requestRejected: 'अनुरोध सफलतापूर्वक अस्वीकृत हुआ!',
+        loadingAnalysis: 'एआई विश्लेषण उत्पन्न कर रहा है...',
+        aiAnalysisError: 'एआई विश्लेषण उत्पन्न करने में त्रुटि।',
+        language: 'भाषा',
+        crops: 'फसलें',
+        name: 'नाम',
+        newCropPrice: 'नई फसल मूल्य अनुरोध',
+        requestDeletionConfirmation: (name) => `क्या आप निश्चित हैं कि आप ${name} फसल को हटाना चाहते हैं? यह कार्रवाई पूर्ववत नहीं की जा सकती।`,
+        priceTrend: 'मूल्य प्रवृत्ति',
+        updatePrice: 'बाजार मूल्य अपडेट करें',
+        verificationCode: 'सत्यापन कोड',
+        enterVerificationCode: 'कृपया 4 अंकों का सत्यापन कोड दर्ज करें।',
+        verify: 'सत्यापित करें',
+        codeSent: 'सत्यापन कोड भेजा गया (मॉक: 1234)। आगे बढ़ने के लिए कृपया दर्ज करें।',
+        codeFailed: 'अमान्य सत्यापन कोड।',
+        password: 'पासवर्ड',
     },
     te: {
-        appName: "మార్కెట్ ధరల నిర్వహణ వ్యవస్థ",
-        subtitle: "నిజ-సమయ మార్కెట్ అంతర్దృష్టులతో రైతులకు శక్తినివ్వడం",
-        adminLogin: "నిర్వాహక లాగిన్",
-        farmerLogin: "రైతు లాగిన్",
-        home: "హోమ్",
-        logout: "లాగ్అవుట్",
-        searchCrop: "పంటను శోధించండి...",
-        category: "వర్గం",
-        all: "అన్నీ",
-        cropName: "పంట పేరు",
-        priceRange: "ధర పరిధి",
-        unit: "యూనిట్",
-        lastUpdated: "చివరిగా అప్‌డేట్ చేయబడింది",
-        minPrice: "కనిష్ట ధర",
-        maxPrice: "గరిష్ట ధర",
-        imageUrl: "చిత్రం URL",
-        editCrop: "పంటను సవరించండి",
-        addNewCrop: "కొత్త పంటను జోడించండి",
-        saveChanges: "మార్పులను సేవ్ చేయండి",
-        cancel: "రద్దు",
-        delete: "తొలగించు",
-        refreshData: "మార్కెట్ డేటాను రిఫ్రెష్ చేయండి",
-        enterCode: "ధృవీకరణ కోడ్‌ను నమోదు చేయండి",
-        codeSent: (email) => `6-అంకెల కోడ్ ${email}కు పంపబడింది. కన్సోల్‌ను తనిఖీ చేయండి.`,
-        loginSuccess: "లాగిన్ విజయవంతమైంది!",
-        loginFailed: "లాగిన్ విఫలమైంది. ఆధారాలను తనిఖీ చేయండి.",
-        codeIncorrect: "ధృవీకరణ కోడ్ తప్పు.",
-        codeRequired: "సేవ్ చేయడానికి ధృవీకరణ కోడ్ అవసరం.",
-        saveSuccess: "డేటా విజయవంతంగా సేవ్ చేయబడింది!",
-        deleteSuccess: "పంట తొలగించబడింది.",
-        fillAllFields: "దయచేసి అవసరమైన అన్ని ఫీల్డ్‌లను పూరించండి.",
-        fruits: "పండ్లు",
-        vegetables: "కూరగాయలు",
-        flowers: "పువ్వులు",
-        kg: "కేజీ",
-        quintal: "క్వింటాల్",
-        ton: "టన్ను",
+        appName: 'మార్కెట్ ధరల వ్యవస్థ',
+        home: 'హోమ్',
+        adminLogin: 'నిర్వాహక లాగిన్',
+        farmerLogin: 'రైతు లాగిన్',
+        logout: 'లాగ్ అవుట్',
+        dashboard: 'డాష్బోర్డ్',
+        welcome: (user) => `స్వాగతం, ${user}!`,
+        currentPrices: 'ప్రస్తుత మార్కెట్ ధరలు',
+        cropName: 'పంట పేరు',
+        category: 'వర్గం',
+        minPrice: 'కనిష్ట ధర',
+        maxPrice: 'గరిష్ట ధర',
+        unit: 'యూనిట్',
+        lastUpdated: 'చివరిగా నవీకరించబడింది',
+        addCrop: 'కొత్త పంటను జోడించండి',
+        editCrop: 'పంటను సవరించండి',
+        deleteCrop: 'పంటను తొలగించండి',
+        priceRequests: 'ధర అభ్యర్థనలు',
+        requestedPrice: 'అభ్యర్థించిన ధర',
+        farmer: 'రైతు',
+        status: 'స్థితి',
+        timestamp: 'సమయ స్టాంప్',
+        approve: 'ఆమోదించండి',
+        reject: 'తిరస్కరించండి',
+        pending: 'పెండింగ్‌లో ఉంది',
+        approved: 'ఆమోదించబడింది',
+        rejected: 'తిరస్కరించబడింది',
+        submitRequest: 'ధర అభ్యర్థనను సమర్పించండి',
+        myRequests: 'నా అభ్యర్థనలు',
+        analysis: 'ధర విశ్లేషణ (AI)',
+        analyzePrice: 'ధర విశ్లేషించండి',
+        aiAnalysisResult: 'AI విశ్లేషణ ఫలితం',
+        enterPrice: 'ధరను నమోదు చేయండి',
+        enterName: 'పేరును నమోదు చేయండి',
+        loginFailed: 'లాగిన్ విఫలమైంది. చెల్లని ఆధారాలు.',
+        requestSuccess: 'ధర అభ్యర్థన విజయవంతంగా సమర్పించబడింది!',
+        cropAdded: 'పంట విజయవంతంగా జోడించబడింది!',
+        cropUpdated: 'పంట విజయవంతంగా నవీకరించబడింది!',
+        cropDeleted: 'పంట విజయవంతంగా తొలగించబడింది!',
+        requestApproved: 'అభ్యర్థన విజయవంతంగా ఆమోదించబడింది!',
+        requestRejected: 'అభ్యర్థన విజయవంతంగా తిరస్కరించబడింది!',
+        loadingAnalysis: 'AI విశ్లేషణను ఉత్పత్తి చేస్తోంది...',
+        aiAnalysisError: 'AI విశ్లేషణను రూపొందించడంలో లోపం.',
+        language: 'భాష',
+        crops: 'పంటలు',
+        name: 'పేరు',
+        newCropPrice: 'కొత్త పంట ధర అభ్యర్థన',
+        requestDeletionConfirmation: (name) => `మీరు ${name} పంటను తొలగించాలని అనుకుంటున్నారా? ఈ చర్యను రద్దు చేయలేరు.`,
+        priceTrend: 'ధర పోకడ',
+        updatePrice: 'మార్కెట్ ధరను నవీకరించండి',
+        verificationCode: 'ధృవీకరణ కోడ్',
+        enterVerificationCode: 'దయచేసి 4-అంకెల ధృవీకరణ కోడ్‌ను నమోదు చేయండి.',
+        verify: 'ధృవీకరించండి',
+        codeSent: 'ధృవీకరణ కోడ్ పంపబడింది (మాక్: 1234). కొనసాగడానికి దయచేసి నమోదు చేయండి.',
+        codeFailed: 'చెల్లని ధృవీకరణ కోడ్.',
+        password: 'పాస్వర్డ్',
     },
 };
 
-// --- Utility Functions for Data Persistence ---
-const loadCrops = () => {
-    try {
-        const data = localStorage.getItem(APP_NAME);
-        return data ? JSON.parse(data) : initialCrops;
-    } catch (error) {
-        console.error("Error loading crops from localStorage:", error);
-        return initialCrops;
+// Function to fetch the translation object
+const useTranslation = (lang) => {
+    return useMemo(() => translations[lang] || translations['en'], [lang]);
+};
+
+// --- API Call Utility with Exponential Backoff ---
+const fetchWithBackoff = async (url, options, retries = 3) => {
+    for (let i = 0; i < retries; i++) {
+        try {
+            const response = await fetch(url, options);
+            if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+            return await response.json();
+        } catch (error) {
+            if (i === retries - 1) throw error; // Throw error on final attempt
+            const delay = Math.pow(2, i) * 1000 + Math.random() * 1000; // Exponential backoff with jitter
+            await new Promise(resolve => setTimeout(resolve, delay));
+        }
     }
 };
 
-const saveCrops = (crops) => {
-    try {
-        localStorage.setItem(APP_NAME, JSON.stringify(crops));
-    } catch (error) {
-        console.error("Error saving crops to localStorage:", error);
-    }
-};
+// --- Shared Components ---
 
-// --- Helper Components ---
-
+// Simple Toast Notification
 const Toast = ({ message, type, onClose }) => {
-    const icon = type === 'success' ? <CheckCircle className="w-5 h-5" /> :
-                 type === 'error' ? <XCircle className="w-5 h-5" /> :
-                 <AlertTriangle className="w-5 h-5" />;
-    const bgColor = type === 'success' ? 'bg-green-600' : 'bg-red-600';
+    const baseClasses = "fixed bottom-5 right-5 p-4 rounded-lg shadow-xl z-50 transition-transform transform duration-300";
+    const typeClasses = type === 'success' ? 'bg-green-500 text-white' : 'bg-red-500 text-white';
 
     return (
-        <div className={`fixed top-4 right-4 z-50 flex items-center p-4 text-white rounded-xl shadow-2xl ${bgColor} transition-all duration-300 transform animate-fadeInDown`}>
-            {icon}
-            <span className="ml-3 font-medium">{message}</span>
-            <button onClick={onClose} className="ml-4 text-white opacity-70 hover:opacity-100 transition">
-                <XCircle className="w-4 h-4" />
-            </button>
+        <div className={`${baseClasses} ${typeClasses} translate-y-0`} onClick={onClose}>
+            <div className="flex items-center">
+                {type === 'success' ? <CheckCircle className="w-5 h-5 mr-2" /> : <XCircle className="w-5 h-5 mr-2" />}
+                <span>{message}</span>
+                <button onClick={onClose} className="ml-4 font-bold text-lg leading-none">&times;</button>
+            </div>
         </div>
     );
 };
 
-const LanguageSelector = ({ lang, setLang }) => {
+// Simple Modal Component for forms and confirmations
+const Modal = ({ title, children, onClose }) => {
     return (
-        <select
-            value={lang}
-            onChange={(e) => setLang(e.target.value)}
-            className="p-2 border border-gray-300 rounded-lg text-sm bg-white focus:ring-green-600 focus:border-green-600 shadow-md transition-all duration-300 cursor-pointer"
-        >
-            <option value="en">English</option>
-            <option value="hi">हिंदी (Hindi)</option>
-            <option value="te">తెలుగు (Telugu)</option>
-        </select>
+        <div className="fixed inset-0 bg-gray-900 bg-opacity-75 flex items-center justify-center z-50 p-4">
+            <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg overflow-hidden transform transition-all scale-100 animate-fade-in">
+                <div className="p-5 border-b border-gray-200 flex justify-between items-center bg-gray-50">
+                    <h3 className="text-xl font-bold text-gray-800">{title}</h3>
+                    <button onClick={onClose} className="text-gray-400 hover:text-gray-600 transition">
+                        <XCircle className="w-6 h-6" />
+                    </button>
+                </div>
+                <div className="p-6">
+                    {children}
+                </div>
+            </div>
+        </div>
     );
 };
 
-// --- Pages ---
-
-const HomePage = ({ T, navigateTo, setLang, lang }) => (
-    <div className="flex flex-col items-center justify-center min-h-screen bg-gray-50 p-4 font-['Inter']">
-        <header className="fixed top-0 left-0 right-0 z-10 flex justify-between items-center p-4 bg-white shadow-lg">
-            <h1 className="text-2xl font-bold text-green-600">{T.appName}</h1>
-            <div className="flex items-center space-x-4">
-                <LanguageSelector lang={lang} setLang={setLang} />
-                <button 
-                    onClick={() => navigateTo('Home')}
-                    className="flex items-center p-2 text-green-600 hover:text-green-800 transition duration-150"
-                >
-                    <Home className="w-5 h-5 mr-1" />
-                    {T.home}
-                </button>
-            </div>
-        </header>
-        
-        <main className="flex flex-col items-center text-center mt-20 p-8 bg-white rounded-3xl shadow-2xl max-w-lg w-full transition-all duration-500 transform hover:shadow-3xl hover:scale-[1.02] border-t-4 border-green-500">
-            <h2 className="text-5xl font-extrabold text-green-700 mb-4 animate-fadeInDown">{T.appName}</h2>
-            <p className="text-lg text-gray-700 mb-10 font-light animate-fadeInUp">{T.subtitle}</p>
-            
-            <div className="flex flex-col space-y-4 w-full px-4">
-                <button
-                    onClick={() => navigateTo('AdminLogin')}
-                    className="flex items-center justify-center w-full p-4 bg-green-600 text-white text-lg font-semibold rounded-xl shadow-lg hover:bg-green-700 transition duration-300 transform hover:scale-105 hover:shadow-xl"
-                >
-                    <Settings className="w-5 h-5 mr-3" />
-                    {T.adminLogin}
-                </button>
-                
-                <button
-                    onClick={() => navigateTo('FarmerLogin')}
-                    className="flex items-center justify-center w-full p-4 bg-yellow-500 text-gray-900 text-lg font-semibold rounded-xl shadow-lg hover:bg-yellow-600 transition duration-300 transform hover:scale-105 hover:shadow-xl"
-                >
-                    <Users className="w-5 h-5 mr-3" />
-                    {T.farmerLogin}
-                </button>
-            </div>
-        </main>
-        
-        <footer className="fixed bottom-0 left-0 right-0 p-3 text-center text-sm text-gray-500 bg-white shadow-inner">
-            &copy; 2024 Market Price Management System | Hackathon Project
-        </footer>
-    </div>
-);
+// --- Auth Component ---
 
 const AuthPage = ({ T, loginAs, navigateTo, showToast }) => {
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
-    const [isVerifying, setIsVerifying] = useState(false);
-    const [verificationCode, setVerificationCode] = useState('');
-    const [sentCode, setSentCode] = useState('');
-    
-    const role = loginAs === 'Admin' ? 'Admin' : 'Farmer';
-    const targetEmail = role === 'Admin' ? ADMIN_EMAIL : FARMER_EMAIL;
-    const targetPass = role === 'Admin' ? ADMIN_PASS : FARMER_PASS;
 
     const handleLogin = (e) => {
         e.preventDefault();
         
-        if (email === targetEmail && password === targetPass) {
-            if (role === 'Admin') {
-                // Simulate sending 6-digit code
-                const code = Math.floor(100000 + Math.random() * 900000).toString();
-                setSentCode(code);
-                setIsVerifying(true);
-                showToast(T.codeSent(targetEmail), 'success');
-                console.log('--- ADMIN LOGIN CODE (for testing):', code, '---');
-            } else {
-                // Farmer logs in directly
-                localStorage.setItem('role', 'farmer');
-                showToast(T.loginSuccess, 'success');
-                navigateTo('FarmerDashboard');
-            }
+        if (loginAs === 'Admin' && email === ADMIN_EMAIL && password === ADMIN_PASS) {
+            // Success: navigate to the verification step
+            navigateTo('AdminVerification');
+        } else if (loginAs === 'Farmer' && email === FARMER_EMAIL && password === FARMER_PASS) {
+            // Farmer logs in directly to dashboard
+            localStorage.setItem('userRole', loginAs);
+            navigateTo('FarmerDashboard');
         } else {
             showToast(T.loginFailed, 'error');
         }
     };
-    
-    const handleVerification = (e) => {
-        e.preventDefault();
-        if (verificationCode === sentCode) {
-            localStorage.setItem('role', 'admin');
-            showToast(T.loginSuccess, 'success');
-            navigateTo('AdminDashboard');
-        } else {
-            showToast(T.codeIncorrect, 'error');
-        }
-    };
 
     return (
-        <div className="flex items-center justify-center min-h-screen bg-gray-100 p-4">
-            <div className="w-full max-w-md p-8 space-y-6 bg-white rounded-xl shadow-2xl transition-all duration-300 transform hover:shadow-3xl border-t-4 border-green-500">
-                <h2 className={`text-3xl font-bold text-center ${role === 'Admin' ? 'text-green-600' : 'text-yellow-600'}`}>
-                    {role === 'Admin' ? T.adminLogin : T.farmerLogin}
-                </h2>
-                
-                {!isVerifying ? (
-                    <form onSubmit={handleLogin} className="space-y-4">
+        <div className="min-h-screen flex items-center justify-center bg-gray-100 p-4">
+            <div className="w-full max-w-md bg-white p-8 rounded-xl shadow-2xl">
+                <h1 className="text-3xl font-extrabold text-center text-green-700 mb-6 flex items-center justify-center">
+                    <LogIn className="w-7 h-7 mr-2" /> {T.appName} - {T[`${loginAs.toLowerCase()}Login`]}
+                </h1>
+                <form onSubmit={handleLogin} className="space-y-6">
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700">Email</label>
                         <input
                             type="email"
-                            placeholder="Email (e.g., admin@gmail.com)"
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
-                            className="w-full p-3 border border-gray-300 rounded-lg focus:ring-green-600 focus:border-green-600 transition"
+                            className="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:ring-green-500 focus:border-green-500 transition duration-150"
+                            placeholder={`e.g., ${loginAs === 'Admin' ? ADMIN_EMAIL : FARMER_EMAIL}`}
                             required
                         />
+                    </div>
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700">{T.password}</label>
                         <input
                             type="password"
-                            placeholder="Password (e.g., admin)"
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
-                            className="w-full p-3 border border-gray-300 rounded-lg focus:ring-green-600 focus:border-green-600 transition"
+                            className="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:ring-green-500 focus:border-green-500 transition duration-150"
+                            placeholder="********"
                             required
                         />
-                        <button
-                            type="submit"
-                            className={`w-full p-3 font-semibold rounded-lg shadow-md transition duration-300 transform hover:scale-[1.01] ${role === 'Admin' ? 'bg-green-600 text-white hover:bg-green-700' : 'bg-yellow-500 text-gray-900 hover:bg-yellow-600'}`}
-                        >
-                            <LogIn className="w-5 h-5 mr-2 inline-block" /> Log In
-                        </button>
-                    </form>
-                ) : (
-                    <form onSubmit={handleVerification} className="space-y-4">
-                        <p className="text-sm text-gray-600 text-center">{T.codeSent(targetEmail)}</p>
-                        <input
-                            type="text"
-                            placeholder={T.enterCode}
-                            value={verificationCode}
-                            onChange={(e) => setVerificationCode(e.target.value)}
-                            className="w-full p-3 border border-green-400 rounded-lg text-center text-xl tracking-wider focus:ring-green-600 focus:border-green-600 transition"
-                            maxLength="6"
-                            required
-                        />
-                        <button
-                            type="submit"
-                            className="w-full p-3 font-semibold rounded-lg shadow-md bg-green-600 text-white hover:bg-green-700 transition duration-300"
-                        >
-                            {T.enterCode}
-                        </button>
-                    </form>
-                )}
-                
-                <p className="text-center text-sm text-gray-500 cursor-pointer hover:text-green-600 transition" onClick={() => navigateTo('Home')}>
-                    &larr; Back to Home
-                </p>
+                    </div>
+                    <button
+                        type="submit"
+                        className="w-full flex justify-center py-3 px-4 border border-transparent rounded-lg shadow-lg text-sm font-bold text-white bg-green-600 hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 transition duration-300 transform hover:scale-[1.01]"
+                    >
+                        <LogIn className="w-5 h-5 mr-2" /> {T[`${loginAs.toLowerCase()}Login`]}
+                    </button>
+                </form>
+                <button 
+                    onClick={() => navigateTo('Home')} 
+                    className="mt-4 w-full text-sm text-gray-500 hover:text-gray-700 transition duration-150 flex items-center justify-center"
+                >
+                    <Home className="w-4 h-4 mr-1" /> {T.home}
+                </button>
             </div>
         </div>
     );
 };
 
-const CropFormModal = ({ T, crop, crops, setCrops, closeModal, showToast }) => {
-    const isNew = !crop;
-    const [formData, setFormData] = useState(crop || {
-        id: crypto.randomUUID(),
-        name: '',
-        category: CATEGORIES[0],
-        minPrice: '',
-        maxPrice: '',
-        unit: UNITS[0],
-        imageUrl: '',
-        lastUpdated: new Date().toLocaleDateString(),
-    });
+// --- Admin Verification Component (NEW) ---
+const AdminVerificationPage = ({ T, navigateTo, showToast }) => {
+    const [code, setCode] = useState('');
+    const [loading, setLoading] = useState(false);
 
-    const handleChange = (e) => {
-        const { name, value } = e.target;
-        setFormData(prev => ({ 
-            ...prev, 
-            [name]: name.includes('Price') ? Number(value) || '' : value 
-        }));
-    };
+    // Show toast notification with the mock code
+    useEffect(() => {
+        showToast(T.codeSent, 'success');
+    }, [showToast, T]);
 
-    const handleSave = (e) => {
+    const handleVerify = (e) => {
         e.preventDefault();
+        setLoading(true);
 
-        if (!formData.name || !formData.category || formData.minPrice === '' || formData.maxPrice === '' || !formData.unit) {
-            showToast(T.fillAllFields, 'error');
-            return;
-        }
-
-        const newCrop = { ...formData, lastUpdated: new Date().toLocaleDateString() };
-        
-        let updatedCrops;
-        if (isNew) {
-            updatedCrops = [...crops, newCrop];
+        if (code === ADMIN_VERIFICATION_CODE) {
+            // Mock authentication final success
+            localStorage.setItem('userRole', 'Admin');
+            navigateTo('AdminDashboard');
         } else {
-            updatedCrops = crops.map(c => c.id === newCrop.id ? newCrop : c);
+            showToast(T.codeFailed, 'error');
+            setLoading(false);
         }
-
-        setCrops(updatedCrops);
-        saveCrops(updatedCrops);
-        showToast(T.saveSuccess, 'success');
-        closeModal();
     };
-    
-    const getTranslatedCategory = (cat) => T[cat.toLowerCase()] || cat;
-    const getTranslatedUnit = (unit) => T[unit.toLowerCase()] || unit;
 
     return (
-        <div className="fixed inset-0 bg-black bg-opacity-70 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
-            <div className="bg-white rounded-2xl p-6 md:p-8 shadow-3xl w-full max-w-lg transform transition-all duration-300 scale-100 overflow-y-auto max-h-[90vh]">
-                <h3 className="text-2xl font-bold text-green-600 mb-6">{isNew ? T.addNewCrop : T.editCrop}</h3>
-                
-                <form onSubmit={handleSave} className="space-y-4">
-                    <input type="text" name="name" placeholder={T.cropName} value={formData.name} onChange={handleChange} className="w-full p-3 border border-gray-300 rounded-lg focus:ring-green-500 transition" required />
-                    
-                    <select name="category" value={formData.category} onChange={handleChange} className="w-full p-3 border border-gray-300 rounded-lg focus:ring-green-500 transition" required>
-                        {CATEGORIES.map(cat => <option key={cat} value={cat}>{getTranslatedCategory(cat)}</option>)}
-                    </select>
-
-                    <div className="flex space-x-4">
-                        <input type="number" name="minPrice" placeholder={T.minPrice} value={formData.minPrice} onChange={handleChange} className="w-1/2 p-3 border border-gray-300 rounded-lg focus:ring-green-500 transition" required min="0" />
-                        <input type="number" name="maxPrice" placeholder={T.maxPrice} value={formData.maxPrice} onChange={handleChange} className="w-1/2 p-3 border border-gray-300 rounded-lg focus:ring-green-500 transition" required min="0" />
+        <div className="min-h-screen flex items-center justify-center bg-gray-100 p-4">
+            <div className="w-full max-w-md bg-white p-8 rounded-xl shadow-2xl">
+                <h1 className="text-3xl font-extrabold text-center text-green-700 mb-6 flex items-center justify-center">
+                    <CheckCircle className="w-7 h-7 mr-2" /> {T.verificationCode}
+                </h1>
+                <p className="text-center text-gray-600 mb-6">
+                    {T.enterVerificationCode}
+                </p>
+                <form onSubmit={handleVerify} className="space-y-6">
+                    <div>
+                        <input
+                            type="tel"
+                            maxLength="4"
+                            pattern="[0-9]{4}"
+                            value={code}
+                            // Only allow digits, and max 4 characters
+                            onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                            className="mt-1 block w-full text-center text-3xl tracking-[1rem] px-4 py-3 border border-gray-300 rounded-lg shadow-sm focus:ring-green-500 focus:border-green-500 transition duration-150"
+                            placeholder="1234"
+                            required
+                        />
                     </div>
-
-                    <select name="unit" value={formData.unit} onChange={handleChange} className="w-full p-3 border border-gray-300 rounded-lg focus:ring-green-500 transition" required>
-                        {UNITS.map(unit => <option key={unit} value={unit}>{getTranslatedUnit(unit)}</option>)}
-                    </select>
-                    
-                    <input type="url" name="imageUrl" placeholder={T.imageUrl} value={formData.imageUrl} onChange={handleChange} className="w-full p-3 border border-gray-300 rounded-lg focus:ring-green-500 transition" />
-
-                    <div className="flex justify-end space-x-3 pt-4">
-                        <button
-                            type="button"
-                            onClick={closeModal}
-                            className="px-4 py-2 border border-gray-300 text-sm font-medium rounded-lg text-gray-700 hover:bg-gray-100 transition shadow-sm"
-                        >
-                            {T.cancel}
-                        </button>
-                        <button
-                            type="submit"
-                            className="px-4 py-2 text-sm font-medium rounded-lg shadow-md text-white bg-green-600 hover:bg-green-700 transition duration-150 transform hover:scale-[1.02]"
-                        >
-                            {T.saveChanges}
-                        </button>
-                    </div>
+                    <button
+                        type="submit"
+                        disabled={loading || code.length !== 4}
+                        className="w-full flex justify-center py-3 px-4 border border-transparent rounded-lg shadow-lg text-sm font-bold text-white bg-green-600 hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 transition duration-300 transform hover:scale-[1.01] disabled:opacity-50"
+                    >
+                        {loading ? '...' : T.verify}
+                    </button>
+                    <button 
+                        type="button"
+                        onClick={() => navigateTo('AdminLogin')} 
+                        className="w-full text-sm text-gray-500 hover:text-gray-700 transition duration-150 flex items-center justify-center"
+                    >
+                        <LogOut className="w-4 h-4 mr-1" /> Change Account
+                    </button>
                 </form>
             </div>
         </div>
@@ -435,258 +401,308 @@ const CropFormModal = ({ T, crop, crops, setCrops, closeModal, showToast }) => {
 };
 
 
-const AdminDashboard = ({ T, navigateTo, setLang, lang, showToast }) => {
-    const [crops, setCrops] = useState(loadCrops);
-    const [selectedCategory, setSelectedCategory] = useState('All');
-    const [searchTerm, setSearchTerm] = useState('');
-    const [editingCrop, setEditingCrop] = useState(null);
+// --- Home Page Component ---
 
-    const filteredCrops = useMemo(() => {
-        return crops.filter(crop => 
-            (selectedCategory === 'All' || crop.category === selectedCategory) &&
-            crop.name.toLowerCase().includes(searchTerm.toLowerCase())
-        );
-    }, [crops, selectedCategory, searchTerm]);
+const LanguageSelector = ({ lang, setLang, T }) => (
+    <div className="flex items-center space-x-2">
+        <label className="text-gray-600 font-medium text-sm">{T.language}:</label>
+        <select
+            value={lang}
+            onChange={(e) => setLang(e.target.value)}
+            className="p-1 border border-gray-300 rounded-md shadow-sm focus:ring-green-500 focus:border-green-500 transition duration-150 text-sm"
+        >
+            <option value="en">English (EN)</option>
+            <option value="hi">हिन्दी (HI)</option>
+            <option value="te">తెలుగు (TE)</option>
+        </select>
+    </div>
+);
 
-    const handleDelete = (id) => {
-        if (window.confirm("Are you sure you want to delete this crop? This action cannot be undone.")) {
-            const updatedCrops = crops.filter(c => c.id !== id);
-            setCrops(updatedCrops);
-            saveCrops(updatedCrops);
-            showToast(T.deleteSuccess, 'error');
-        }
-    };
-    
-    const handleLogout = () => {
-        localStorage.removeItem('role');
-        navigateTo('Home');
-    };
+const CropCard = ({ crop, T }) => (
+    <div className="bg-white p-4 rounded-xl shadow-lg border border-gray-100 hover:shadow-xl transition duration-300 flex items-center space-x-4">
+        <div className="flex-shrink-0">
+            <img 
+                src={crop.imageUrl} 
+                alt={crop.name} 
+                className="w-16 h-16 object-cover rounded-lg shadow-md"
+                onError={(e) => { e.target.onerror = null; e.target.src = 'https://placehold.co/100x100/34d399/ffffff?text=Crop'; }}
+            />
+        </div>
+        <div className="flex-grow">
+            <h3 className="text-lg font-bold text-gray-800">{crop.name}</h3>
+            <p className="text-sm text-gray-500">
+                <span className="font-medium">{T.category}:</span> {crop.category}
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2 text-sm">
+                <span className="bg-green-100 text-green-800 px-3 py-1 rounded-full font-semibold">
+                    {T.minPrice}: ₹{crop.minPrice}/{crop.unit}
+                </span>
+                <span className="bg-green-100 text-green-800 px-3 py-1 rounded-full font-semibold">
+                    {T.maxPrice}: ₹{crop.maxPrice}/{crop.unit}
+                </span>
+            </div>
+        </div>
+        <div className="text-right text-xs text-gray-400">
+            {T.lastUpdated}: {crop.lastUpdated}
+        </div>
+    </div>
+);
 
-    const getTranslatedCategory = (cat) => T[cat.toLowerCase()] || cat;
-    const getTranslatedUnit = (unit) => T[unit.toLowerCase()] || unit;
+const HomePage = ({ T, navigateTo, setLang, lang }) => {
+    const [crops, setCrops] = useState(() => {
+        const stored = localStorage.getItem('crops');
+        return stored ? JSON.parse(stored) : initialCrops;
+    });
 
     return (
-        <div className="min-h-screen bg-gray-100 p-4 md:p-8 font-['Inter']">
-            <header className="flex flex-col sm:flex-row justify-between items-center p-4 bg-white rounded-xl shadow-xl mb-6 sticky top-0 z-10">
-                <h1 className="text-2xl font-bold text-green-600 mb-2 sm:mb-0">{T.adminLogin}</h1>
-                <div className="flex items-center space-x-4">
-                    <LanguageSelector lang={lang} setLang={setLang} />
-                    <button onClick={handleLogout} className="flex items-center p-2 text-red-600 hover:text-white bg-red-100 hover:bg-red-600 rounded-lg transition duration-300 shadow-md">
-                        <LogOut className="w-5 h-5 mr-1" />
-                        {T.logout}
-                    </button>
-                </div>
-            </header>
-
-            <div className="flex flex-col lg:flex-row lg:space-x-6">
-                <div className="lg:w-full">
-                    <div className="flex flex-col sm:flex-row justify-between items-center mb-6 space-y-4 sm:space-y-0 sm:space-x-4">
-                        {/* Search Bar */}
-                        <div className="relative w-full sm:w-1/3">
-                            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
-                            <input
-                                type="text"
-                                placeholder={T.searchCrop}
-                                value={searchTerm}
-                                onChange={(e) => setSearchTerm(e.target.value)}
-                                className="w-full p-3 pl-10 border border-gray-300 rounded-xl focus:ring-green-600 focus:border-green-600 transition shadow-sm"
-                            />
-                        </div>
-
-                        {/* Category Filter */}
-                        <div className="relative w-full sm:w-1/3">
-                            <Filter className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
-                            <select
-                                value={selectedCategory}
-                                onChange={(e) => setSelectedCategory(e.target.value)}
-                                className="appearance-none w-full p-3 pl-10 border border-gray-300 rounded-xl focus:ring-green-600 focus:border-green-600 transition shadow-sm bg-white cursor-pointer"
-                            >
-                                <option value="All">{T.all}</option>
-                                {CATEGORIES.map(cat => <option key={cat} value={cat}>{getTranslatedCategory(cat)}</option>)}
-                            </select>
-                        </div>
-                        
+        <div className="min-h-screen bg-gray-50">
+            <header className="bg-white shadow-md">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex justify-between items-center">
+                    <h1 className="text-2xl font-extrabold text-green-700 flex items-center">
+                        <Cpu className="w-6 h-6 mr-2" /> {T.appName}
+                    </h1>
+                    <div className="flex items-center space-x-4">
+                        <LanguageSelector lang={lang} setLang={setLang} T={T} />
                         <button 
-                            onClick={() => setEditingCrop({})} 
-                            className="flex items-center w-full sm:w-auto p-3 bg-yellow-500 text-gray-900 font-semibold rounded-xl shadow-md hover:bg-yellow-600 transition duration-300 transform hover:scale-[1.02] justify-center"
+                            onClick={() => navigateTo('FarmerLogin')} 
+                            className="flex items-center px-4 py-2 bg-yellow-500 text-white text-sm font-semibold rounded-lg shadow-md hover:bg-yellow-600 transition duration-200"
                         >
-                            <Plus className="w-5 h-5 mr-2" />
-                            {T.addNewCrop}
+                            <Users className="w-4 h-4 mr-2" /> {T.farmerLogin}
+                        </button>
+                        <button 
+                            onClick={() => navigateTo('AdminLogin')} 
+                            className="flex items-center px-4 py-2 bg-green-600 text-white text-sm font-semibold rounded-lg shadow-md hover:bg-green-700 transition duration-200"
+                        >
+                            <LogIn className="w-4 h-4 mr-2" /> {T.adminLogin}
                         </button>
                     </div>
-
-                    {/* Crop Table/Grid */}
-                    <div className="bg-white p-4 rounded-xl shadow-2xl overflow-x-auto">
-                        <table className="min-w-full divide-y divide-gray-200">
-                            <thead className="bg-green-50">
-                                <tr>
-                                    <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"></th>
-                                    <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{T.cropName}</th>
-                                    <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{T.priceRange}</th>
-                                    <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{T.unit}</th>
-                                    <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{T.lastUpdated}</th>
-                                    <th className="px-3 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody className="bg-white divide-y divide-gray-200">
-                                {filteredCrops.length > 0 ? (
-                                    filteredCrops.map((crop) => (
-                                        <tr key={crop.id} className="hover:bg-green-50 transition duration-150">
-                                            <td className="px-3 py-4 whitespace-nowrap">
-                                                <img 
-                                                    src={crop.imageUrl} 
-                                                    alt={crop.name} 
-                                                    onError={(e) => e.target.src = `https://placehold.co/50x50/cccccc/000000?text=${crop.name[0]}`} 
-                                                    className="w-10 h-10 object-cover rounded-md shadow-sm" 
-                                                />
-                                            </td>
-                                            <td className="px-3 py-4 whitespace-nowrap font-medium text-gray-900">
-                                                {crop.name}
-                                                <span className="block text-xs text-gray-400 font-normal mt-1">{getTranslatedCategory(crop.category)}</span>
-                                            </td>
-                                            <td className="px-3 py-4 whitespace-nowrap text-sm text-gray-700">₹{crop.minPrice} - ₹{crop.maxPrice}</td>
-                                            <td className="px-3 py-4 whitespace-nowrap text-sm text-gray-700">{getTranslatedUnit(crop.unit)}</td>
-                                            <td className="px-3 py-4 whitespace-nowrap text-sm text-gray-500">{crop.lastUpdated}</td>
-                                            <td className="px-3 py-4 whitespace-nowrap text-center text-sm font-medium">
-                                                <button onClick={() => setEditingCrop(crop)} className="text-green-600 hover:text-green-900 p-1 transition duration-150 mr-2 transform hover:scale-110" title="Edit">
-                                                    <Edit2 className="w-5 h-5" />
-                                                </button>
-                                                <button onClick={() => handleDelete(crop.id)} className="text-red-600 hover:text-red-900 p-1 transition duration-150 transform hover:scale-110" title="Delete">
-                                                    <Trash2 className="w-5 h-5" />
-                                                </button>
-                                            </td>
-                                        </tr>
-                                    ))
-                                ) : (
-                                    <tr>
-                                        <td colSpan="6" className="px-6 py-10 text-center text-gray-500 text-lg">No crops found for the current filter or search.</td>
-                                    </tr>
-                                )}
-                            </tbody>
-                        </table>
-                    </div>
                 </div>
-            </div>
-
-            {editingCrop && (
-                <CropFormModal 
-                    T={T} 
-                    crop={editingCrop.id ? editingCrop : null} 
-                    crops={crops} 
-                    setCrops={setCrops} 
-                    closeModal={() => setEditingCrop(null)} 
-                    showToast={showToast}
-                />
-            )}
+            </header>
+            
+            <main className="max-w-7xl mx-auto py-8 sm:px-6 lg:px-8">
+                <h2 className="text-3xl font-bold text-gray-800 mb-6 border-b pb-2 flex items-center">
+                    <TrendingUp className="w-7 h-7 mr-2 text-green-600" /> {T.currentPrices}
+                </h2>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {crops.map(crop => (
+                        <CropCard key={crop.id} crop={crop} T={T} />
+                    ))}
+                </div>
+                
+                <p className="mt-8 text-center text-gray-500 text-sm italic">
+                    All prices are indicative and subject to change. Log in as a farmer to submit price requests.
+                </p>
+            </main>
         </div>
     );
 };
 
+// --- Farmer Dashboard Components ---
 
-const FarmerDashboard = ({ T, navigateTo, setLang, lang, showToast }) => {
-    const [crops, setCrops] = useState(loadCrops);
-    const [selectedCategory, setSelectedCategory] = useState('All');
-    const [searchTerm, setSearchTerm] = useState('');
+const PriceRequestForm = ({ T, crops, showToast, submitRequest }) => {
+    const [cropId, setCropId] = useState(crops[0]?.id || '');
+    const [requestedPrice, setRequestedPrice] = useState('');
+    const [isSubmitting, setIsSubmitting] = useState(false);
 
-    const filteredCrops = useMemo(() => {
-        return crops.filter(crop => 
-            (selectedCategory === 'All' || crop.category === selectedCategory) &&
-            crop.name.toLowerCase().includes(searchTerm.toLowerCase())
-        );
-    }, [crops, selectedCategory, searchTerm]);
+    const handleSubmit = (e) => {
+        e.preventDefault();
+        if (!cropId || !requestedPrice || isNaN(parseFloat(requestedPrice))) return;
 
-    const handleRefresh = () => {
-        setCrops(loadCrops());
-        showToast(T.refreshData + '!', 'success');
+        setIsSubmitting(true);
+        const crop = crops.find(c => c.id === cropId);
+        
+        submitRequest({
+            cropId,
+            cropName: crop.name,
+            requestedPrice: parseFloat(requestedPrice),
+        });
+
+        showToast(T.requestSuccess);
+        setRequestedPrice('');
+        setIsSubmitting(false);
     };
 
-    const handleLogout = () => {
-        localStorage.removeItem('role');
-        navigateTo('Home');
-    };
-
-    const getTranslatedCategory = (cat) => T[cat.toLowerCase()] || cat;
-    const getTranslatedUnit = (unit) => T[unit.toLowerCase()] || unit;
+    const selectedCrop = crops.find(c => c.id === cropId);
 
     return (
-        <div className="min-h-screen bg-gray-100 p-4 md:p-8 font-['Inter']">
-            <header className="flex flex-col sm:flex-row justify-between items-center p-4 bg-white rounded-xl shadow-xl mb-6 sticky top-0 z-10">
-                <h1 className="text-2xl font-bold text-yellow-600 mb-2 sm:mb-0">Farmer Dashboard</h1>
-                <div className="flex items-center space-x-4">
-                    <LanguageSelector lang={lang} setLang={setLang} />
-                    <button onClick={handleLogout} className="flex items-center p-2 text-red-600 hover:text-white bg-red-100 hover:bg-red-600 rounded-lg transition duration-300 shadow-md">
-                        <LogOut className="w-5 h-5 mr-1" />
-                        {T.logout}
-                    </button>
-                </div>
-            </header>
-
-            <div className="flex flex-col sm:flex-row justify-between items-center mb-6 space-y-4 sm:space-y-0 sm:space-x-4">
-                {/* Search Bar */}
-                <div className="relative w-full sm:w-1/3">
-                    <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
-                    <input
-                        type="text"
-                        placeholder={T.searchCrop}
-                        value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
-                        className="w-full p-3 pl-10 border border-gray-300 rounded-xl focus:ring-yellow-600 focus:border-yellow-600 transition shadow-sm"
-                    />
-                </div>
-
-                {/* Category Filter */}
-                <div className="relative w-full sm:w-1/3">
-                    <Filter className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
+        <div className="bg-white p-6 rounded-xl shadow-lg border border-yellow-100">
+            <h3 className="text-xl font-bold text-yellow-700 mb-4 flex items-center">
+                <Plus className="w-5 h-5 mr-2" /> {T.submitRequest}
+            </h3>
+            <form onSubmit={handleSubmit} className="space-y-4">
+                <div>
+                    <label className="block text-sm font-medium text-gray-700">{T.cropName}</label>
                     <select
-                        value={selectedCategory}
-                        onChange={(e) => setSelectedCategory(e.target.value)}
-                        className="appearance-none w-full p-3 pl-10 border border-gray-300 rounded-xl focus:ring-yellow-600 focus:border-yellow-600 transition shadow-sm bg-white cursor-pointer"
+                        value={cropId}
+                        onChange={(e) => setCropId(e.target.value)}
+                        className="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:ring-yellow-500 focus:border-yellow-500 transition"
+                        required
                     >
-                        <option value="All">{T.all}</option>
-                        {CATEGORIES.map(cat => <option key={cat} value={cat}>{getTranslatedCategory(cat)}</option>)}
+                        {crops.map(crop => (
+                            <option key={crop.id} value={crop.id}>{crop.name} ({crop.unit})</option>
+                        ))}
                     </select>
                 </div>
-                
-                {/* Refresh Button */}
-                <button 
-                    onClick={handleRefresh}
-                    className="flex items-center p-3 bg-green-600 text-white font-semibold rounded-xl shadow-md hover:bg-green-700 transition duration-300 transform hover:scale-[1.02] w-full sm:w-auto justify-center"
-                    title="Load latest market data from storage"
+                <div>
+                    <label className="block text-sm font-medium text-gray-700">
+                        {T.requestedPrice} (₹/{selectedCrop?.unit || 'kg'})
+                    </label>
+                    <input
+                        type="number"
+                        step="0.01"
+                        value={requestedPrice}
+                        onChange={(e) => setRequestedPrice(e.target.value)}
+                        className="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:ring-yellow-500 focus:border-yellow-500 transition"
+                        placeholder={T.enterPrice}
+                        required
+                    />
+                </div>
+                <button
+                    type="submit"
+                    disabled={isSubmitting}
+                    className="w-full flex justify-center py-2 px-4 border border-transparent rounded-lg shadow-md text-sm font-bold text-white bg-yellow-500 hover:bg-yellow-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-yellow-400 transition disabled:opacity-50"
                 >
-                    <RefreshCw className="w-5 h-5 mr-2" />
-                    {T.refreshData}
+                    {isSubmitting ? T.loadingAnalysis : T.submitRequest}
                 </button>
+            </form>
+            <div className="mt-4 text-sm text-gray-500">
+                <p className="font-semibold">{T.priceTrend}:</p>
+                <p>
+                    {selectedCrop ? 
+                        `Current Market Price Range: ₹${selectedCrop.minPrice} - ₹${selectedCrop.maxPrice} per ${selectedCrop.unit}`
+                        : 'Select a crop to see its current price range.'
+                    }
+                </p>
             </div>
+        </div>
+    );
+};
 
-            {/* Crop Card Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-                {filteredCrops.length > 0 ? (
-                    filteredCrops.map((crop) => (
-                        <div key={crop.id} className="bg-white p-5 rounded-xl shadow-lg transition-all duration-300 transform hover:scale-[1.03] hover:shadow-2xl border-t-4 border-yellow-500">
-                            <div className="flex flex-col items-center text-center">
-                                <img 
-                                    src={crop.imageUrl} 
-                                    alt={crop.name} 
-                                    onError={(e) => e.target.src = `https://placehold.co/80x80/cccccc/000000?text=${crop.name[0]}`} 
-                                    className="w-20 h-20 object-cover rounded-full shadow-md mb-3 border-2 border-green-200" 
-                                />
-                                <h3 className="text-xl font-bold text-gray-800 mb-1">{crop.name}</h3>
-                                <p className="text-sm font-medium text-gray-500 mb-4">{getTranslatedCategory(crop.category)}</p>
-                            </div>
-                            
-                            <div className="border-t border-b border-gray-100 py-3 mb-3">
-                                <p className="text-sm font-medium text-gray-500">{T.priceRange} (/{getTranslatedUnit(crop.unit)})</p>
-                                <p className="text-2xl font-extrabold text-green-700 mt-1">
-                                    ₹{crop.minPrice} - ₹{crop.maxPrice}
-                                </p>
-                            </div>
+const FarmerRequestsTable = ({ T, myRequests }) => {
+    const getStatusClasses = (status) => {
+        switch (status) {
+            case 'Approved': return 'bg-green-100 text-green-800';
+            case 'Rejected': return 'bg-red-100 text-red-800';
+            default: return 'bg-yellow-100 text-yellow-800';
+        }
+    };
 
-                            <p className="text-xs text-gray-400 text-right">Last Data: {crop.lastUpdated}</p>
-                        </div>
-                    ))
-                ) : (
-                    <div className="col-span-full text-center p-10 bg-white rounded-xl shadow-lg text-gray-500 text-lg">
-                        No crops found for the current filter or search.
+    return (
+        <div className="bg-white p-6 rounded-xl shadow-lg mt-8 overflow-x-auto">
+            <h3 className="text-xl font-bold text-gray-800 mb-4 flex items-center">
+                <Filter className="w-5 h-5 mr-2 text-yellow-600" /> {T.myRequests}
+            </h3>
+            <table className="min-w-full divide-y divide-gray-200">
+                <thead className="bg-gray-50">
+                    <tr>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{T.cropName}</th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{T.requestedPrice}</th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{T.status}</th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{T.timestamp}</th>
+                    </tr>
+                </thead>
+                <tbody className="bg-white divide-y divide-gray-200">
+                    {myRequests.length === 0 ? (
+                        <tr><td colSpan="4" className="px-6 py-4 text-sm text-gray-500 text-center">No requests submitted yet.</td></tr>
+                    ) : (
+                        myRequests.map(req => (
+                            <tr key={req.id}>
+                                <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{req.cropName}</td>
+                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">₹{req.requestedPrice}</td>
+                                <td className="px-6 py-4 whitespace-nowrap">
+                                    <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${getStatusClasses(req.status)}`}>
+                                        {T[req.status.toLowerCase()]}
+                                    </span>
+                                </td>
+                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{req.timestamp}</td>
+                            </tr>
+                        ))
+                    )}
+                </tbody>
+            </table>
+        </div>
+    );
+};
+
+const PriceAnalysisTool = ({ T, crops }) => {
+    const [cropId, setCropId] = useState(crops[0]?.id || '');
+    const [analysisResult, setAnalysisResult] = useState('');
+    const [loading, setLoading] = useState(false);
+
+    const selectedCrop = crops.find(c => c.id === cropId);
+
+    const handleAnalysis = async () => {
+        if (!selectedCrop) return;
+
+        setLoading(true);
+        setAnalysisResult('');
+        
+        const priceInfo = `Crop: ${selectedCrop.name}, Category: ${selectedCrop.category}, Min Price: ₹${selectedCrop.minPrice}/${selectedCrop.unit}, Max Price: ₹${selectedCrop.maxPrice}/${selectedCrop.unit}. Last Updated: ${selectedCrop.lastUpdated}.`;
+
+        const systemPrompt = "You are a specialized Market Analyst AI. Analyze the provided crop price data and give a short, actionable, 1-paragraph summary on whether the current price range is fair, what external factors might influence it (e.g., weather, harvest), and a brief recommendation for a farmer aiming to sell. Use simple language suitable for a farmer.";
+        
+        const userQuery = `Analyze the following market data: ${priceInfo}. Focus on fairness and actionable advice.`;
+        
+        const payload = {
+            contents: [{ parts: [{ text: userQuery }] }],
+            tools: [{ "google_search": {} }],
+            systemInstruction: {
+                parts: [{ text: systemPrompt }]
+            },
+        };
+        
+        const apiUrl = `${GEMINI_API_URL_FLASH}${GEMINI_API_KEY}`;
+
+        try {
+            const result = await fetchWithBackoff(apiUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            
+            const text = result?.candidates?.[0]?.content?.parts?.[0]?.text || T.aiAnalysisError;
+            setAnalysisResult(text);
+
+        } catch (error) {
+            console.error("Gemini API Error:", error);
+            setAnalysisResult(T.aiAnalysisError);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    return (
+        <div className="bg-white p-6 rounded-xl shadow-lg border border-red-100">
+            <h3 className="text-xl font-bold text-red-700 mb-4 flex items-center">
+                <Cpu className="w-5 h-5 mr-2" /> {T.analysis}
+            </h3>
+            <div className="space-y-4">
+                <div>
+                    <label className="block text-sm font-medium text-gray-700">{T.cropName}</label>
+                    <select
+                        value={cropId}
+                        onChange={(e) => setCropId(e.target.value)}
+                        className="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:ring-red-500 focus:border-red-500 transition"
+                    >
+                        {crops.map(crop => (
+                            <option key={crop.id} value={crop.id}>{crop.name}</option>
+                        ))}
+                    </select>
+                </div>
+                <button
+                    onClick={handleAnalysis}
+                    disabled={loading}
+                    className="w-full flex justify-center py-2 px-4 border border-transparent rounded-lg shadow-md text-sm font-bold text-white bg-red-500 hover:bg-red-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-400 transition disabled:opacity-50"
+                >
+                    <Search className="w-4 h-4 mr-2" /> {loading ? T.loadingAnalysis : T.analyzePrice}
+                </button>
+                
+                {analysisResult && (
+                    <div className="mt-4 p-4 bg-gray-50 border border-gray-200 rounded-lg">
+                        <p className="font-semibold text-gray-800 flex items-center mb-2">
+                            <AlertTriangle className="w-4 h-4 mr-1 text-red-500" /> {T.aiAnalysisResult}:
+                        </p>
+                        <p className="text-sm text-gray-600 whitespace-pre-wrap">{analysisResult}</p>
                     </div>
                 )}
             </div>
@@ -694,28 +710,499 @@ const FarmerDashboard = ({ T, navigateTo, setLang, lang, showToast }) => {
     );
 };
 
+const FarmerDashboard = ({ T, navigateTo, setLang, lang, showToast }) => {
+    const [crops, setCrops] = useState(() => {
+        const stored = localStorage.getItem('crops');
+        return stored ? JSON.parse(stored) : initialCrops;
+    });
 
-// --- Main App Component ---
-
-const App = () => {
-    const [page, setPage] = useState('Home');
-    const [lang, setLang] = useState(localStorage.getItem('lang') || 'en');
-    const [toast, setToast] = useState(null);
-    const T = TRANSLATIONS[lang];
+    const [priceRequests, setPriceRequests] = useState(() => {
+        const stored = localStorage.getItem('priceRequests');
+        return stored ? JSON.parse(stored) : initialPriceRequests;
+    });
 
     useEffect(() => {
-        // Load state from localStorage on initial mount
-        const userRole = localStorage.getItem('role');
+        localStorage.setItem('crops', JSON.stringify(crops));
+    }, [crops]);
 
-        if (userRole) {
-            setPage(userRole === 'admin' ? 'AdminDashboard' : 'FarmerDashboard');
+    useEffect(() => {
+        localStorage.setItem('priceRequests', JSON.stringify(priceRequests));
+    }, [priceRequests]);
+
+    const submitRequest = (newRequestData) => {
+        const newRequest = {
+            ...newRequestData,
+            id: `pr${Date.now()}`,
+            farmerId: 'f_current_user', // Mock user ID
+            farmerName: 'Current Farmer', // Mock user name
+            status: 'Pending',
+            timestamp: new Date().toLocaleString(),
+        };
+        setPriceRequests(prev => [newRequest, ...prev]);
+    };
+
+    const myRequests = priceRequests.filter(req => req.farmerId === 'f_current_user');
+
+    return (
+        <div className="min-h-screen bg-gray-50">
+            <header className="bg-yellow-600 shadow-md">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex justify-between items-center">
+                    <h1 className="text-2xl font-extrabold text-white flex items-center">
+                        <Users className="w-6 h-6 mr-2" /> {T.appName} - {T.dashboard}
+                    </h1>
+                    <div className="flex items-center space-x-4">
+                        <LanguageSelector lang={lang} setLang={setLang} T={T} />
+                        <button 
+                            onClick={() => { localStorage.removeItem('userRole'); navigateTo('Home'); }}
+                            className="flex items-center px-4 py-2 bg-yellow-700 text-white text-sm font-semibold rounded-lg shadow-md hover:bg-yellow-800 transition duration-200"
+                        >
+                            <LogOut className="w-4 h-4 mr-2" /> {T.logout}
+                        </button>
+                    </div>
+                </div>
+            </header>
+            
+            <main className="max-w-7xl mx-auto py-8 sm:px-6 lg:px-8">
+                <h2 className="text-3xl font-bold text-gray-800 mb-6">{T.welcome('Farmer')}</h2>
+                
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                    <div className="lg:col-span-2">
+                        <PriceRequestForm 
+                            T={T} 
+                            crops={crops} 
+                            showToast={showToast} 
+                            submitRequest={submitRequest}
+                        />
+                        <FarmerRequestsTable T={T} myRequests={myRequests} />
+                    </div>
+                    <div className="lg:col-span-1">
+                        <PriceAnalysisTool T={T} crops={crops} />
+                    </div>
+                </div>
+            </main>
+        </div>
+    );
+};
+
+// --- Admin Dashboard Components ---
+
+const CropManagement = ({ T, crops, setCrops, showToast }) => {
+    const [isModalOpen, setIsModalOpen] = useState(false);
+    const [editingCrop, setEditingCrop] = useState(null);
+    const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+    const [cropToDelete, setCropToDelete] = useState(null);
+
+    const initialFormState = { id: '', name: '', category: CATEGORIES[0], minPrice: 0, maxPrice: 0, unit: UNITS[0], imageUrl: 'https://placehold.co/100x100/34d399/ffffff?text=Crop' };
+    const [form, setForm] = useState(initialFormState);
+
+    const openModal = (crop = null) => {
+        if (crop) {
+            setEditingCrop(crop);
+            setForm(crop);
         } else {
-            setPage('Home');
+            setEditingCrop(null);
+            setForm(initialFormState);
         }
+        setIsModalOpen(true);
+    };
+
+    const closeModal = () => {
+        setIsModalOpen(false);
+        setEditingCrop(null);
+    };
+
+    const openDeleteModal = (crop) => {
+        setCropToDelete(crop);
+        setIsDeleteModalOpen(true);
+    };
+
+    const closeDeleteModal = () => {
+        setIsDeleteModalOpen(false);
+        setCropToDelete(null);
+    };
+
+    const handleFormChange = (e) => {
+        const { name, value } = e.target;
+        setForm(prev => ({ ...prev, [name]: name === 'minPrice' || name === 'maxPrice' ? parseFloat(value) : value }));
+    };
+
+    const handleSave = (e) => {
+        e.preventDefault();
         
-        // Ensure initial data exists
-        if (!localStorage.getItem(APP_NAME)) {
-            saveCrops(initialCrops);
+        if (editingCrop) {
+            // Update
+            setCrops(prev => prev.map(c => c.id === form.id ? { ...form, lastUpdated: new Date().toLocaleDateString() } : c));
+            showToast(T.cropUpdated);
+        } else {
+            // Add
+            const newCrop = {
+                ...form,
+                id: `c${Date.now()}`,
+                lastUpdated: new Date().toLocaleDateString(),
+                imageUrl: `https://placehold.co/100x100/34d399/ffffff?text=${form.name}`,
+            };
+            setCrops(prev => [...prev, newCrop]);
+            showToast(T.cropAdded);
+        }
+        closeModal();
+    };
+
+    const handleDelete = () => {
+        setCrops(prev => prev.filter(c => c.id !== cropToDelete.id));
+        showToast(T.cropDeleted, 'error');
+        closeDeleteModal();
+    };
+
+    return (
+        <div className="bg-white p-6 rounded-xl shadow-lg mt-8 overflow-x-auto">
+            <div className="flex justify-between items-center mb-4">
+                <h3 className="text-xl font-bold text-gray-800 flex items-center">
+                    <Filter className="w-5 h-5 mr-2 text-green-600" /> {T.crops}
+                </h3>
+                <button
+                    onClick={() => openModal()}
+                    className="flex items-center px-4 py-2 bg-green-500 text-white text-sm font-semibold rounded-lg shadow-md hover:bg-green-600 transition"
+                >
+                    <Plus className="w-4 h-4 mr-2" /> {T.addCrop}
+                </button>
+            </div>
+            
+            <table className="min-w-full divide-y divide-gray-200">
+                <thead className="bg-gray-50">
+                    <tr>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{T.name}</th>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{T.category}</th>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{T.minPrice}</th>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{T.maxPrice}</th>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{T.unit}</th>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"></th>
+                    </tr>
+                </thead>
+                <tbody className="bg-white divide-y divide-gray-200">
+                    {crops.map(crop => (
+                        <tr key={crop.id} className="hover:bg-gray-50 transition">
+                            <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900">{crop.name}</td>
+                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-500">{crop.category}</td>
+                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-500">₹{crop.minPrice}</td>
+                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-500">₹{crop.maxPrice}</td>
+                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-500">{crop.unit}</td>
+                            <td className="px-4 py-3 whitespace-nowrap text-right text-sm font-medium">
+                                <div className="flex space-x-2 justify-end">
+                                    <button onClick={() => openModal(crop)} className="text-indigo-600 hover:text-indigo-900 p-1 rounded-full hover:bg-indigo-100 transition">
+                                        <Edit2 className="w-5 h-5" />
+                                    </button>
+                                    <button onClick={() => openDeleteModal(crop)} className="text-red-600 hover:text-red-900 p-1 rounded-full hover:bg-red-100 transition">
+                                        <Trash2 className="w-5 h-5" />
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+
+            {isModalOpen && (
+                <Modal title={editingCrop ? T.editCrop : T.addCrop} onClose={closeModal}>
+                    <form onSubmit={handleSave} className="space-y-4">
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700">{T.cropName}</label>
+                            <input
+                                type="text"
+                                name="name"
+                                value={form.name}
+                                onChange={handleFormChange}
+                                className="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:ring-green-500 focus:border-green-500"
+                                placeholder={T.enterName}
+                                required
+                            />
+                        </div>
+                        <div className="grid grid-cols-2 gap-4">
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700">{T.category}</label>
+                                <select
+                                    name="category"
+                                    value={form.category}
+                                    onChange={handleFormChange}
+                                    className="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:ring-green-500 focus:border-green-500"
+                                    required
+                                >
+                                    {CATEGORIES.map(cat => <option key={cat} value={cat}>{cat}</option>)}
+                                </select>
+                            </div>
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700">{T.unit}</label>
+                                <select
+                                    name="unit"
+                                    value={form.unit}
+                                    onChange={handleFormChange}
+                                    className="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:ring-green-500 focus:border-green-500"
+                                    required
+                                >
+                                    {UNITS.map(unit => <option key={unit} value={unit}>{unit}</option>)}
+                                </select>
+                            </div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-4">
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700">{T.minPrice}</label>
+                                <input
+                                    type="number"
+                                    step="0.01"
+                                    name="minPrice"
+                                    value={form.minPrice}
+                                    onChange={handleFormChange}
+                                    className="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:ring-green-500 focus:border-green-500"
+                                    required
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700">{T.maxPrice}</label>
+                                <input
+                                    type="number"
+                                    step="0.01"
+                                    name="maxPrice"
+                                    value={form.maxPrice}
+                                    onChange={handleFormChange}
+                                    className="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:ring-green-500 focus:border-green-500"
+                                    required
+                                />
+                            </div>
+                        </div>
+                        <button
+                            type="submit"
+                            className="w-full flex justify-center py-2 px-4 border border-transparent rounded-lg shadow-md text-sm font-bold text-white bg-green-600 hover:bg-green-700 transition"
+                        >
+                            {editingCrop ? T.editCrop : T.addCrop}
+                        </button>
+                    </form>
+                </Modal>
+            )}
+
+            {isDeleteModalOpen && cropToDelete && (
+                <Modal title={T.deleteCrop} onClose={closeDeleteModal}>
+                    <p className="text-gray-700 mb-6">{T.requestDeletionConfirmation(cropToDelete.name)}</p>
+                    <div className="flex justify-end space-x-3">
+                        <button 
+                            onClick={closeDeleteModal} 
+                            className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-200 rounded-lg hover:bg-gray-300 transition"
+                        >
+                            Cancel
+                        </button>
+                        <button 
+                            onClick={handleDelete} 
+                            className="px-4 py-2 text-sm font-medium text-white bg-red-600 rounded-lg hover:bg-red-700 transition"
+                        >
+                            <Trash2 className="w-4 h-4 inline mr-1" /> {T.deleteCrop}
+                        </button>
+                    </div>
+                </Modal>
+            )}
+        </div>
+    );
+};
+
+const PriceRequestApproval = ({ T, priceRequests, setPriceRequests, showToast, crops, setCrops }) => {
+    
+    const handleAction = (requestId, status) => {
+        setPriceRequests(prevRequests => prevRequests.map(req => 
+            req.id === requestId ? { ...req, status: status } : req
+        ));
+
+        if (status === 'Approved') {
+            const approvedRequest = priceRequests.find(req => req.id === requestId);
+            if (approvedRequest) {
+                // Update the main crop prices to reflect the approved request as new max/min price
+                setCrops(prevCrops => prevCrops.map(crop => {
+                    if (crop.id === approvedRequest.cropId) {
+                        return { 
+                            ...crop, 
+                            minPrice: Math.min(crop.minPrice, approvedRequest.requestedPrice),
+                            maxPrice: Math.max(crop.maxPrice, approvedRequest.requestedPrice),
+                            lastUpdated: new Date().toLocaleDateString(),
+                        };
+                    }
+                    return crop;
+                }));
+            }
+            showToast(T.requestApproved);
+        } else {
+            showToast(T.requestRejected, 'error');
+        }
+    };
+
+    const pendingRequests = priceRequests.filter(req => req.status === 'Pending');
+    const historyRequests = priceRequests.filter(req => req.status !== 'Pending');
+
+    const getStatusClasses = (status) => {
+        switch (status) {
+            case 'Approved': return 'bg-green-100 text-green-800';
+            case 'Rejected': return 'bg-red-100 text-red-800';
+            default: return 'bg-yellow-100 text-yellow-800';
+        }
+    };
+
+    return (
+        <div className="bg-white p-6 rounded-xl shadow-lg mt-8 overflow-x-auto">
+            <h3 className="text-xl font-bold text-gray-800 mb-4 flex items-center">
+                <RefreshCw className="w-5 h-5 mr-2 text-indigo-600" /> {T.priceRequests}
+            </h3>
+            
+            <h4 className="text-lg font-semibold text-gray-700 mb-3">{T.pending} Requests ({pendingRequests.length})</h4>
+            <table className="min-w-full divide-y divide-gray-200 mb-6">
+                <thead className="bg-gray-50">
+                    <tr>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{T.cropName}</th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{T.farmer}</th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{T.requestedPrice}</th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                    </tr>
+                </thead>
+                <tbody className="bg-white divide-y divide-gray-200">
+                    {pendingRequests.length === 0 ? (
+                        <tr><td colSpan="4" className="px-6 py-4 text-sm text-gray-500 text-center">No pending requests.</td></tr>
+                    ) : (
+                        pendingRequests.map(req => (
+                            <tr key={req.id}>
+                                <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{req.cropName}</td>
+                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{req.farmerName}</td>
+                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">₹{req.requestedPrice}</td>
+                                <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                                    <div className="flex space-x-2">
+                                        <button 
+                                            onClick={() => handleAction(req.id, 'Approved')}
+                                            className="text-green-600 hover:text-green-900 p-1 rounded-full hover:bg-green-100 transition flex items-center"
+                                        >
+                                            <CheckCircle className="w-5 h-5 mr-1" /> {T.approve}
+                                        </button>
+                                        <button 
+                                            onClick={() => handleAction(req.id, 'Rejected')}
+                                            className="text-red-600 hover:text-red-900 p-1 rounded-full hover:bg-red-100 transition flex items-center"
+                                        >
+                                            <XCircle className="w-5 h-5 mr-1" /> {T.reject}
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        ))
+                    )}
+                </tbody>
+            </table>
+
+            <h4 className="text-lg font-semibold text-gray-700 mb-3 mt-8">Request History ({historyRequests.length})</h4>
+            <table className="min-w-full divide-y divide-gray-200">
+                <thead className="bg-gray-50">
+                    <tr>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{T.cropName}</th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{T.farmer}</th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{T.requestedPrice}</th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{T.status}</th>
+                    </tr>
+                </thead>
+                <tbody className="bg-white divide-y divide-gray-200">
+                    {historyRequests.map(req => (
+                        <tr key={req.id}>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{req.cropName}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{req.farmerName}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">₹{req.requestedPrice}</td>
+                            <td className="px-6 py-4 whitespace-nowrap">
+                                <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${getStatusClasses(req.status)}`}>
+                                    {T[req.status.toLowerCase()]}
+                                </span>
+                            </td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        </div>
+    );
+};
+
+
+const AdminDashboard = ({ T, navigateTo, setLang, lang, showToast }) => {
+    const [crops, setCrops] = useState(() => {
+        const stored = localStorage.getItem('crops');
+        return stored ? JSON.parse(stored) : initialCrops;
+    });
+
+    const [priceRequests, setPriceRequests] = useState(() => {
+        const stored = localStorage.getItem('priceRequests');
+        return stored ? JSON.parse(stored) : initialPriceRequests;
+    });
+
+    // Sync state to localStorage on changes
+    useEffect(() => {
+        localStorage.setItem('crops', JSON.stringify(crops));
+    }, [crops]);
+
+    useEffect(() => {
+        localStorage.setItem('priceRequests', JSON.stringify(priceRequests));
+    }, [priceRequests]);
+
+    return (
+        <div className="min-h-screen bg-gray-50">
+            <header className="bg-green-700 shadow-md">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex justify-between items-center">
+                    <h1 className="text-2xl font-extrabold text-white flex items-center">
+                        <Settings className="w-6 h-6 mr-2" /> {T.appName} - {T.dashboard}
+                    </h1>
+                    <div className="flex items-center space-x-4">
+                        <LanguageSelector lang={lang} setLang={setLang} T={T} />
+                        <button 
+                            onClick={() => { localStorage.removeItem('userRole'); navigateTo('Home'); }}
+                            className="flex items-center px-4 py-2 bg-green-800 text-white text-sm font-semibold rounded-lg shadow-md hover:bg-green-900 transition duration-200"
+                        >
+                            <LogOut className="w-4 h-4 mr-2" /> {T.logout}
+                        </button>
+                    </div>
+                </div>
+            </header>
+            
+            <main className="max-w-7xl mx-auto py-8 sm:px-6 lg:px-8">
+                <h2 className="text-3xl font-bold text-gray-800 mb-6">{T.welcome('Admin')}</h2>
+
+                <CropManagement 
+                    T={T} 
+                    crops={crops} 
+                    setCrops={setCrops} 
+                    showToast={showToast} 
+                />
+
+                <PriceRequestApproval 
+                    T={T} 
+                    priceRequests={priceRequests} 
+                    setPriceRequests={setPriceRequests} 
+                    showToast={showToast}
+                    crops={crops}
+                    setCrops={setCrops}
+                />
+            </main>
+        </div>
+    );
+};
+
+
+// --- Main Application Component ---
+
+function App() {
+    // Attempt to load language and role from local storage on initial load
+    const [page, setPage] = useState(() => {
+        const role = localStorage.getItem('userRole');
+        if (role === 'Admin') return 'AdminDashboard';
+        if (role === 'Farmer') return 'FarmerDashboard';
+        return 'Home';
+    });
+    const [lang, setLang] = useState(() => localStorage.getItem('lang') || 'en');
+    const [toast, setToast] = useState(null);
+
+    const T = useTranslation(lang); // Get current translation object
+
+    // Initial data setup (Prime localStorage if needed)
+    useEffect(() => {
+        if (!localStorage.getItem('crops')) {
+            localStorage.setItem('crops', JSON.stringify(initialCrops));
+        }
+        if (!localStorage.getItem('priceRequests')) {
+            localStorage.setItem('priceRequests', JSON.stringify(initialPriceRequests));
         }
     }, []);
 
@@ -729,15 +1216,18 @@ const App = () => {
         setToast(null); // Clear toast on navigation
     };
     
-    const showToast = (message, type = 'success') => {
+    // Function to show toast, wrapped in useCallback
+    const showToast = useCallback((message, type = 'success') => {
         setToast({ message, type });
         setTimeout(() => setToast(null), 4000);
-    };
+    }, []);
 
     const renderPage = () => {
         switch (page) {
             case 'AdminLogin':
                 return <AuthPage T={T} loginAs="Admin" navigateTo={navigateTo} showToast={showToast} />;
+            case 'AdminVerification':
+                return <AdminVerificationPage T={T} navigateTo={navigateTo} showToast={showToast} />; // NEW
             case 'FarmerLogin':
                 return <AuthPage T={T} loginAs="Farmer" navigateTo={navigateTo} showToast={showToast} />;
             case 'AdminDashboard':
@@ -751,11 +1241,11 @@ const App = () => {
     };
 
     return (
-        <>
+        <div className="min-h-screen font-sans">
             {renderPage()}
             {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
-        </>
+        </div>
     );
-};
+}
 
 export default App;
